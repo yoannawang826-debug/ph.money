@@ -55,13 +55,27 @@
     .card-title { margin: 0; font-size: 1.12rem; font-weight: 800; color: var(--ph-navy); display: flex; align-items: center; gap: 8px; }
     .header-btns { display: flex; gap: 8px; flex-wrap: wrap; }
 
-    .form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: 14px; align-items: end; }
+    .form-top { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; margin-bottom: 16px; }
     .form-group { display: flex; flex-direction: column; gap: 6px; }
     label { font-size: 0.85rem; font-weight: 700; color: var(--ph-steel); }
     input, select { width: 100%; padding: 11px 14px; border-radius: 9px; border: 1.5px solid var(--border); font-size: 0.95rem; color: var(--text-main); background: #f8fafc; transition: all 0.15s ease; }
     input:focus, select:focus { outline: none; border-color: var(--ph-blue); background: #ffffff; box-shadow: 0 0 0 3px rgba(35,75,122,0.14); }
 
-    .btn-submit { width: 100%; padding: 12px 18px; border-radius: 9px; border: none; background: linear-gradient(135deg, #1d3f68 0%, #2b5b94 100%); color: white; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-lg); transition: all 0.15s ease; }
+    /* 多人一次登記區塊 */
+    .batch-section-label { font-size: 0.85rem; font-weight: 700; color: var(--ph-steel); margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .batch-hint { font-size: 0.8rem; font-weight: 500; color: var(--text-sub); }
+    .batch-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(175px, 1fr)); gap: 10px; margin-bottom: 14px; }
+    .batch-item { display: flex; align-items: center; gap: 8px; background: #f8fafc; border: 1.5px solid var(--border); border-radius: 10px; padding: 8px 10px; transition: all 0.15s ease; }
+    .batch-item.filled { border-color: var(--ph-blue); background: var(--ph-blue-light); }
+    .batch-name { font-weight: 800; font-size: 0.94rem; color: var(--ph-navy); min-width: 48px; max-width: 72px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; flex-shrink: 0; }
+    .batch-item input { padding: 7px 10px; font-size: 0.95rem; background: #ffffff; min-width: 0; }
+    .batch-new-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background: #f8fafc; border: 1.5px dashed var(--border); border-radius: 10px; padding: 10px 12px; margin-bottom: 16px; align-items: center; }
+    .batch-new-row input { padding: 8px 12px; background: #ffffff; }
+    .submit-bar { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; padding-top: 12px; border-top: 1px solid #e2e8f0; }
+    .batch-summary { font-size: 0.95rem; font-weight: 700; color: var(--ph-navy); }
+    .submit-actions { display: flex; gap: 8px; align-items: center; }
+
+    .btn-submit { padding: 12px 26px; border-radius: 9px; border: none; background: linear-gradient(135deg, #1d3f68 0%, #2b5b94 100%); color: white; font-size: 0.95rem; font-weight: 700; cursor: pointer; box-shadow: var(--shadow-lg); transition: all 0.15s ease; white-space: nowrap; }
     .btn-submit:hover { background: linear-gradient(135deg, #153052 0%, #224978 100%); transform: translateY(-1px); }
     .btn-submit:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
     .btn-ghost { background: #f8fafc; color: var(--ph-navy); border: 1px solid var(--border); padding: 7px 14px; border-radius: 9px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.15s; }
@@ -103,6 +117,8 @@
       .hero-banner { padding: 24px 16px 54px 16px; }
       .hero-title h1 { font-size: 1.3rem; }
       .card { padding: 18px; }
+      .batch-new-row { grid-template-columns: 1fr; }
+      .submit-actions { width: 100%; justify-content: flex-end; }
     }
   </style>
 </head>
@@ -157,16 +173,10 @@
 
     <div class="card">
       <div class="card-header">
-        <h2 class="card-title">✨ 新增午餐收支紀錄</h2>
+        <h2 class="card-title">✨ 新增午餐收支紀錄（支援多人一次登記）</h2>
       </div>
-      <div class="form-grid">
-        <div class="form-group">
-          <label for="personSelect">員工姓名</label>
-          <select id="personSelect">
-            <option value="__NEW__">＋ 新增員工...</option>
-          </select>
-          <input type="text" id="newPersonInput" placeholder="請輸入員工姓名" maxlength="20" style="margin-top:6px;">
-        </div>
+
+      <div class="form-top">
         <div class="form-group">
           <label for="txType">收支類型</label>
           <select id="txType">
@@ -176,14 +186,28 @@
         </div>
         <div class="form-group">
           <label for="itemInput">餐點名稱 / 備註</label>
-          <input type="text" id="itemInput" placeholder="例如：雞腿便當" maxlength="50">
+          <input type="text" id="itemInput" placeholder="例如：丹丹漢堡、雞腿便當" maxlength="50">
         </div>
-        <div class="form-group">
-          <label for="amountInput">金額（新台幣 NT$）</label>
-          <input type="number" id="amountInput" placeholder="輸入新台幣金額" min="1" step="1" inputmode="numeric">
-        </div>
-        <div class="form-group">
-          <button id="submitBtn" class="btn-submit">確認登錄</button>
+      </div>
+
+      <div class="batch-section-label">
+        <span>各員工金額（新台幣 NT$）</span>
+        <span class="batch-hint">有訂餐或儲值再填，沒參與的人留白即可</span>
+      </div>
+      <div id="batchGrid" class="batch-grid">
+        <p style="color:var(--text-sub); margin:0; font-size:0.9rem;">讀取員工名單中...</p>
+      </div>
+
+      <div class="batch-new-row">
+        <input type="text" id="newPersonName" placeholder="＋ 新增員工姓名（選填）" maxlength="20">
+        <input type="number" id="newPersonAmount" placeholder="新員工金額（NT$）" min="1" step="1" inputmode="numeric">
+      </div>
+
+      <div class="submit-bar">
+        <div id="batchSummary" class="batch-summary">尚未填寫任何金額</div>
+        <div class="submit-actions">
+          <button id="clearBatchBtn" class="btn-ghost" type="button">清空金額</button>
+          <button id="submitBtn" class="btn-submit" type="button">確認登錄</button>
         </div>
       </div>
     </div>
@@ -276,9 +300,12 @@
 
   // ---------- 初始化與事件 ----------
   window.addEventListener('DOMContentLoaded', async () => {
-    document.getElementById('personSelect').addEventListener('change', toggleNewPersonInput);
-    document.getElementById('txType').addEventListener('change', updateItemPlaceholder);
-    document.getElementById('submitBtn').addEventListener('click', addRecord);
+    document.getElementById('txType').addEventListener('change', () => {
+      updateItemPlaceholder();
+      updateBatchSummary();
+    });
+    document.getElementById('submitBtn').addEventListener('click', addRecords);
+    document.getElementById('clearBatchBtn').addEventListener('click', clearBatchInputs);
     document.getElementById('showAllBtn').addEventListener('click', () => { currentFilter = 'ALL'; renderAll(); });
     document.getElementById('refreshBtn').addEventListener('click', fetchRecords);
     document.getElementById('exportBtn').addEventListener('click', exportCSV);
@@ -290,11 +317,16 @@
     document.getElementById('importJsonInput').addEventListener('change', importJSON);
     document.getElementById('debtStatCard').addEventListener('click', filterDebtPeople);
 
-    ['newPersonInput', 'itemInput', 'amountInput'].forEach(id => {
-      document.getElementById(id).addEventListener('keydown', e => {
-        if (e.key === 'Enter' && !e.isComposing) addRecord();
-      });
+    // 監聽多人金額輸入，即時更新合計與高亮框
+    document.getElementById('batchGrid').addEventListener('input', e => {
+      if (e.target.classList.contains('batch-amount')) {
+        const val = Number(e.target.value);
+        e.target.closest('.batch-item').classList.toggle('filled', Number.isFinite(val) && val > 0);
+        updateBatchSummary();
+      }
     });
+    document.getElementById('newPersonName').addEventListener('input', updateBatchSummary);
+    document.getElementById('newPersonAmount').addEventListener('input', updateBatchSummary);
 
     document.getElementById('balanceGrid').addEventListener('click', e => {
       const card = e.target.closest('.person-card');
@@ -399,18 +431,26 @@
       debtCardEl.classList.add('debt-alert');
     }
 
-    const selectEl = document.getElementById('personSelect');
-    const prevSelected = selectEl.value;
-    selectEl.innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('') +
-                         `<option value="__NEW__">＋ 新增員工...</option>`;
-    if (names.includes(prevSelected)) {
-      selectEl.value = prevSelected;
-    } else if (names.length > 0 && prevSelected !== '__NEW__') {
-      selectEl.value = names[0];
-    } else if (names.length === 0) {
-      selectEl.value = '__NEW__';
+    // 渲染多人登記格子（保留目前還沒送出的輸入值）
+    const prevValues = {};
+    document.querySelectorAll('.batch-amount').forEach(inp => {
+      if (inp.value) prevValues[inp.dataset.name] = inp.value;
+    });
+    const batchGrid = document.getElementById('batchGrid');
+    if (names.length === 0) {
+      batchGrid.innerHTML = '<p style="color:var(--text-sub); margin:0; font-size:0.9rem;">目前尚無員工，請在下方「新增員工姓名」輸入第一筆資料。</p>';
+    } else {
+      batchGrid.innerHTML = names.map(name => {
+        const val = prevValues[name] || '';
+        const isFilled = Number(val) > 0;
+        return `
+          <div class="batch-item ${isFilled ? 'filled' : ''}">
+            <span class="batch-name" title="${esc(name)}">${esc(name)}</span>
+            <input type="number" class="batch-amount" data-name="${esc(name)}" value="${esc(val)}" placeholder="金額" min="1" step="1" inputmode="numeric">
+          </div>`;
+      }).join('');
     }
-    toggleNewPersonInput();
+    updateBatchSummary();
 
     const gridEl = document.getElementById('balanceGrid');
     if (names.length === 0) {
@@ -479,32 +519,79 @@
     }).join('');
   }
 
-  // ---------- 新增 / 刪除 ----------
-  async function addRecord() {
+  // ---------- 多人批次新增 / 刪除 ----------
+  function collectBatchEntries() {
+    const entries = [];
+    document.querySelectorAll('.batch-amount').forEach(inp => {
+      const amt = Math.round(Number(inp.value));
+      if (Number.isFinite(amt) && amt > 0) {
+        entries.push({ name: inp.dataset.name, rawAmount: amt });
+      }
+    });
+    const newName = document.getElementById('newPersonName').value.trim();
+    const newAmt = Math.round(Number(document.getElementById('newPersonAmount').value));
+    if (newName && Number.isFinite(newAmt) && newAmt > 0) {
+      entries.push({ name: newName, rawAmount: newAmt });
+    }
+    return entries;
+  }
+
+  function updateBatchSummary() {
+    const entries = collectBatchEntries();
+    const el = document.getElementById('batchSummary');
+    if (entries.length === 0) {
+      el.innerHTML = '<span style="color:var(--text-sub); font-weight:500;">尚未填寫任何金額</span>';
+      return;
+    }
+    const total = entries.reduce((s, x) => s + x.rawAmount, 0);
+    const isDeposit = document.getElementById('txType').value === 'deposit';
+    const cls = isDeposit ? 'text-green' : 'text-red';
+    const label = isDeposit ? '預計存入' : '預計扣款';
+    el.innerHTML = `已填 <strong>${entries.length}</strong> 人｜${label}合計 <span class="${cls}">NT$${total.toLocaleString()}</span>`;
+  }
+
+  function clearBatchInputs() {
+    document.querySelectorAll('.batch-amount').forEach(inp => {
+      inp.value = '';
+      inp.closest('.batch-item').classList.remove('filled');
+    });
+    document.getElementById('newPersonName').value = '';
+    document.getElementById('newPersonAmount').value = '';
+    updateBatchSummary();
+  }
+
+  async function addRecords() {
     if (isSubmitting) return;
 
-    const selectVal = document.getElementById('personSelect').value;
-    const newName = document.getElementById('newPersonInput').value.trim();
-    const personName = selectVal === '__NEW__' ? newName : selectVal;
+    const newName = document.getElementById('newPersonName').value.trim();
+    const newAmtRaw = document.getElementById('newPersonAmount').value.trim();
+    if ((newName && !newAmtRaw) || (!newName && newAmtRaw)) {
+      alert('「新增員工」的姓名與金額請同時填寫，或兩格都留白！');
+      return;
+    }
+
+    const entries = collectBatchEntries();
+    if (entries.length === 0) {
+      alert('請至少幫一位員工填入大於 0 的金額！');
+      return;
+    }
 
     const txType = document.getElementById('txType').value;
     let item = document.getElementById('itemInput').value.trim();
-    const rawAmount = Math.round(Number(document.getElementById('amountInput').value));
-
-    if (!personName) { alert('請輸入或選擇員工姓名！'); return; }
-    if (!Number.isFinite(rawAmount) || rawAmount <= 0) { alert('請輸入大於 0 的新台幣金額！'); return; }
-
     if (!item) item = txType === 'deposit' ? '預繳儲值' : '午餐便當';
-    const finalAmount = txType === 'expense' ? -rawAmount : rawAmount;
+
+    const payload = entries.map(e => ({
+      person_name: e.name,
+      item: item,
+      amount: txType === 'expense' ? -e.rawAmount : e.rawAmount
+    }));
 
     const btn = document.getElementById('submitBtn');
     isSubmitting = true;
     btn.disabled = true;
-    btn.textContent = '儲存中...';
+    btn.textContent = `儲存中 (${payload.length} 筆)...`;
 
-    const { error } = await db
-      .from(TABLE_NAME)
-      .insert([{ person_name: personName, item: item, amount: finalAmount }]);
+    const { error } = await db.from(TABLE_NAME).insert(payload);
 
     isSubmitting = false;
     btn.disabled = false;
@@ -513,19 +600,8 @@
     if (error) { alert('新增失敗：' + error.message); return; }
 
     document.getElementById('itemInput').value = '';
-    document.getElementById('amountInput').value = '';
-    if (selectVal === '__NEW__') {
-      document.getElementById('newPersonInput').value = '';
-      document.getElementById('personSelect').dataset.pending = personName;
-    }
+    clearBatchInputs();
     await fetchRecords();
-    const pending = document.getElementById('personSelect').dataset.pending;
-    if (pending) {
-      const sel = document.getElementById('personSelect');
-      if ([...sel.options].some(o => o.value === pending)) sel.value = pending;
-      delete sel.dataset.pending;
-      toggleNewPersonInput();
-    }
   }
 
   async function deleteRecord(id) {
@@ -637,7 +713,6 @@
       return;
     }
 
-    // 相容舊格式（含 amounts 物件）：展開成標準一人一筆格式
     const normalizedList = [];
     for (const raw of list) {
       if (raw && typeof raw.amounts === 'object' && raw.amounts !== null && !Array.isArray(raw.amounts)) {
@@ -734,14 +809,9 @@
   }
 
   // ---------- 表單小功能 ----------
-  function toggleNewPersonInput() {
-    const isNew = document.getElementById('personSelect').value === '__NEW__';
-    document.getElementById('newPersonInput').style.display = isNew ? 'block' : 'none';
-  }
-
   function updateItemPlaceholder() {
     const type = document.getElementById('txType').value;
-    document.getElementById('itemInput').placeholder = type === 'deposit' ? '例如：預繳 NT$1,000' : '例如：雞腿便當';
+    document.getElementById('itemInput').placeholder = type === 'deposit' ? '例如：預繳 NT$1,000' : '例如：丹丹漢堡、雞腿便當';
   }
 </script>
 
