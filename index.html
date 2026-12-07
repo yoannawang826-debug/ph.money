@@ -248,7 +248,6 @@
   let isImporting = false;
 
   // ---------- 工具函式 ----------
-  // 跳脫 HTML，避免姓名/備註含特殊字元造成版面錯亂或被注入惡意程式
   function esc(s) {
     return String(s ?? '').replace(/[&<>"']/g, c => (
       { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]
@@ -259,13 +258,11 @@
   }
   function nameOf(r) { return (r.person_name || '未命名').trim(); }
 
-  // 檔名用的日期戳記，例如 20261207
   function dateStamp() {
     const d = new Date();
     return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
   }
 
-  // 下載檔案的共用函式
   function downloadFile(content, mimeType, filename) {
     const blob = new Blob([content], { type: mimeType });
     const a = document.createElement('a');
@@ -293,14 +290,12 @@
     document.getElementById('importJsonInput').addEventListener('change', importJSON);
     document.getElementById('debtStatCard').addEventListener('click', filterDebtPeople);
 
-    // 按 Enter 即可送出
     ['newPersonInput', 'itemInput', 'amountInput'].forEach(id => {
       document.getElementById(id).addEventListener('keydown', e => {
         if (e.key === 'Enter' && !e.isComposing) addRecord();
       });
     });
 
-    // 事件委派：員工卡片 / 刪除按鈕（避免把姓名塞進 onclick 字串）
     document.getElementById('balanceGrid').addEventListener('click', e => {
       const card = e.target.closest('.person-card');
       if (!card) return;
@@ -339,7 +334,6 @@
     await fetchRecords();
   }
 
-  // 分頁讀取全部資料（Supabase 單次預設最多回傳 1000 筆，超過會讓餘額算錯）
   async function fetchRecords() {
     const PAGE = 1000;
     let from = 0;
@@ -388,13 +382,11 @@
       currentFilter = 'ALL';
     }
 
-    // 總覽
     const poolEl = document.getElementById('totalPoolValue');
     poolEl.textContent = money(totalPool);
     poolEl.className = 'stat-value ' + (totalPool >= 0 ? 'text-green' : 'text-red');
     document.getElementById('totalPeopleValue').textContent = `${names.length} 人`;
 
-    // 需補款名單
     const debtCardEl = document.getElementById('debtStatCard');
     const debtValEl = document.getElementById('debtPeopleValue');
     if (debtNamesList.length === 0) {
@@ -407,7 +399,6 @@
       debtCardEl.classList.add('debt-alert');
     }
 
-    // 下拉選單
     const selectEl = document.getElementById('personSelect');
     const prevSelected = selectEl.value;
     selectEl.innerHTML = names.map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('') +
@@ -421,7 +412,6 @@
     }
     toggleNewPersonInput();
 
-    // 員工餘額卡片
     const gridEl = document.getElementById('balanceGrid');
     if (names.length === 0) {
       gridEl.innerHTML = '<p style="color:var(--text-sub); margin:0;">目前尚無紀錄，請從上方新增第一筆資料！</p>';
@@ -447,7 +437,6 @@
       }).join('');
     }
 
-    // 明細表格
     const tbody = document.getElementById('recordTableBody');
     let titleText = '📋 最新交易明細（全部員工）';
     currentFiltered = allRecords;
@@ -492,7 +481,7 @@
 
   // ---------- 新增 / 刪除 ----------
   async function addRecord() {
-    if (isSubmitting) return; // 防止 Enter 或連點造成重複登錄
+    if (isSubmitting) return;
 
     const selectVal = document.getElementById('personSelect').value;
     const newName = document.getElementById('newPersonInput').value.trim();
@@ -527,7 +516,6 @@
     document.getElementById('amountInput').value = '';
     if (selectVal === '__NEW__') {
       document.getElementById('newPersonInput').value = '';
-      // 新員工登錄後，下拉選單自動選到這位員工（renderAll 會保留此選擇）
       document.getElementById('personSelect').dataset.pending = personName;
     }
     await fetchRecords();
@@ -561,7 +549,6 @@
     if (!confirm(msg)) return;
     if (ids.length === 0) return;
 
-    // 分批刪除，避免一次帶入過多 id 造成請求網址過長
     const CHUNK = 100;
     for (let i = 0; i < ids.length; i += CHUNK) {
       const { error } = await db.from(TABLE_NAME).delete().in('id', ids.slice(i, i + CHUNK));
@@ -587,7 +574,6 @@
     renderAll();
   }
 
-  // 匯出目前顯示的明細（含 BOM，Excel 開啟中文不會亂碼）
   function exportCSV() {
     if (currentFiltered.length === 0) { alert('目前沒有可匯出的資料'); return; }
     const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -607,7 +593,6 @@
   }
 
   // ---------- JSON 備份 / 還原 ----------
-  // 匯出「全部員工」的完整資料（不受目前篩選影響），作為備份用
   function exportJSON() {
     if (allRecords.length === 0) { alert('目前沒有可匯出的資料'); return; }
     const payload = {
@@ -627,7 +612,6 @@
                  `品漢午餐帳本備份_${dateStamp()}.json`);
   }
 
-  // 用來判斷「是不是同一筆紀錄」的特徵值：姓名 + 金額 + 備註 + 時間
   function recordSignature(name, amount, item, createdAt) {
     const t = createdAt ? new Date(createdAt).getTime() : '';
     return `${name}|${amount}|${item}|${t}`;
@@ -636,25 +620,44 @@
   async function importJSON(e) {
     const input = e.target;
     const file = input.files && input.files[0];
-    input.value = ''; // 清空，讓同一個檔案可以再選一次
+    input.value = '';
     if (!file || isImporting) return;
 
-    // 1. 讀取並解析檔案
     let parsed;
     try {
       parsed = JSON.parse(await file.text());
     } catch (err) {
-      alert('檔案不是有效的 JSON 格式，請確認選到的是本系統匯出的備份檔。');
+      alert('檔案不是有效的 JSON 格式，請確認選到的是備份檔。');
       return;
     }
-    // 支援 { records: [...] } 或直接是陣列 [...]
+
     const list = Array.isArray(parsed) ? parsed : (parsed && parsed.records);
     if (!Array.isArray(list)) {
       alert('找不到可匯入的紀錄（檔案中沒有 records 陣列）。');
       return;
     }
 
-    // 2. 驗證每筆資料並略過重複
+    // 相容舊格式（含 amounts 物件）：展開成標準一人一筆格式
+    const normalizedList = [];
+    for (const raw of list) {
+      if (raw && typeof raw.amounts === 'object' && raw.amounts !== null && !Array.isArray(raw.amounts)) {
+        const isExpense = raw.type === 'expense';
+        const createdAt = raw.date ? `${raw.date}T12:00:00+08:00` : null;
+        for (const [person, val] of Object.entries(raw.amounts)) {
+          const num = Math.round(Number(val));
+          if (!Number.isFinite(num) || num === 0) continue;
+          normalizedList.push({
+            person_name: person,
+            item: raw.item ?? '',
+            amount: isExpense ? -Math.abs(num) : Math.abs(num),
+            created_at: createdAt
+          });
+        }
+      } else {
+        normalizedList.push(raw);
+      }
+    }
+
     const existingSigs = new Set(allRecords.map(r =>
       recordSignature(nameOf(r), Number(r.amount), String(r.item ?? '').trim(), r.created_at)
     ));
@@ -663,7 +666,7 @@
     let dupCount = 0;
     let invalidCount = 0;
 
-    for (const raw of list) {
+    for (const raw of normalizedList) {
       const name = String(raw?.person_name ?? '').trim().slice(0, 20);
       const amount = Math.round(Number(raw?.amount));
       const item = String(raw?.item ?? '').trim().slice(0, 50);
@@ -679,14 +682,14 @@
         dupCount++;
         continue;
       }
-      if (time) existingSigs.add(sig); // 同一個檔案內重複的也只匯入一次
+      if (time) existingSigs.add(sig);
 
       const rec = {
         person_name: name,
         item: item || (amount > 0 ? '預繳儲值' : '午餐便當'),
         amount: amount
       };
-      if (time) rec.created_at = time.toISOString(); // 保留原本的登錄時間
+      if (time) rec.created_at = time.toISOString();
       toInsert.push(rec);
     }
 
@@ -695,7 +698,6 @@
       return;
     }
 
-    // 3. 預覽並確認
     const names = [...new Set(toInsert.map(r => r.person_name))];
     const total = toInsert.reduce((s, r) => s + r.amount, 0);
     const msg = `📂 準備從「${file.name}」匯入資料\n\n` +
@@ -707,7 +709,6 @@
                 `\n匯入後會直接寫入雲端資料庫，確定要繼續嗎？`;
     if (!confirm(msg)) return;
 
-    // 4. 分批寫入
     const btn = document.getElementById('importJsonBtn');
     isImporting = true;
     btn.disabled = true;
