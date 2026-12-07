@@ -66,6 +66,7 @@
     .btn-submit:disabled { background: #94a3b8; box-shadow: none; cursor: not-allowed; transform: none; }
     .btn-ghost { background: #f8fafc; color: var(--ph-navy); border: 1px solid var(--border); padding: 7px 14px; border-radius: 9px; font-size: 0.85rem; font-weight: 700; cursor: pointer; transition: all 0.15s; }
     .btn-ghost:hover { background: var(--ph-blue-light); border-color: var(--ph-blue); }
+    .btn-ghost:disabled { opacity: 0.55; cursor: not-allowed; }
 
     .balance-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); gap: 14px; }
     .person-card { border: 1.5px solid var(--border); border-radius: 12px; padding: 16px; background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%); cursor: pointer; transition: all 0.18s ease; position: relative; }
@@ -202,6 +203,9 @@
         <h2 id="historyTitle" class="card-title">📋 最新交易明細（全部員工）</h2>
         <div class="header-btns">
           <button class="btn-ghost" id="exportBtn">⬇️ 匯出 CSV</button>
+          <button class="btn-ghost" id="exportJsonBtn" title="匯出全部員工的完整資料，可用於備份與還原">💾 匯出 JSON 備份</button>
+          <button class="btn-ghost" id="importJsonBtn" title="從 JSON 備份檔匯入紀錄（自動略過重複資料）">📂 匯入 JSON</button>
+          <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none;">
           <button class="btn-ghost" id="refreshBtn">🔄 立即同步最新資料</button>
         </div>
       </div>
@@ -241,6 +245,7 @@
   let currentBalances = {};
   let currentFiltered = [];
   let isSubmitting = false;
+  let isImporting = false;
 
   // ---------- 工具函式 ----------
   // 跳脫 HTML，避免姓名/備註含特殊字元造成版面錯亂或被注入惡意程式
@@ -254,6 +259,24 @@
   }
   function nameOf(r) { return (r.person_name || '未命名').trim(); }
 
+  // 檔名用的日期戳記，例如 20261207
+  function dateStamp() {
+    const d = new Date();
+    return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+  }
+
+  // 下載檔案的共用函式
+  function downloadFile(content, mimeType, filename) {
+    const blob = new Blob([content], { type: mimeType });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  }
+
   // ---------- 初始化與事件 ----------
   window.addEventListener('DOMContentLoaded', async () => {
     document.getElementById('personSelect').addEventListener('change', toggleNewPersonInput);
@@ -262,6 +285,12 @@
     document.getElementById('showAllBtn').addEventListener('click', () => { currentFilter = 'ALL'; renderAll(); });
     document.getElementById('refreshBtn').addEventListener('click', fetchRecords);
     document.getElementById('exportBtn').addEventListener('click', exportCSV);
+    document.getElementById('exportJsonBtn').addEventListener('click', exportJSON);
+    document.getElementById('importJsonBtn').addEventListener('click', () => {
+      if (isImporting) return;
+      document.getElementById('importJsonInput').click();
+    });
+    document.getElementById('importJsonInput').addEventListener('change', importJSON);
     document.getElementById('debtStatCard').addEventListener('click', filterDebtPeople);
 
     // 按 Enter 即可送出
@@ -528,7 +557,7 @@
     const msg = `⚠️ 確定要刪除離職員工「${name}」嗎？\n\n` +
                 `• 目前狀態：${statusText}\n` +
                 `• 影響範圍：將永久刪除該員工共 ${ids.length} 筆歷史儲值與點餐紀錄，且無法復原！\n\n` +
-                `（建議先按「匯出 CSV」備份）`;
+                `（建議先按「匯出 JSON 備份」，日後可再匯入還原）`;
     if (!confirm(msg)) return;
     if (ids.length === 0) return;
 
@@ -574,16 +603,133 @@
       ].map(q).join(',');
     });
     const csv = '\uFEFF' + [header.map(q).join(','), ...rows].join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
-    const a = document.createElement('a');
-    const d = new Date();
-    const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-    a.href = URL.createObjectURL(blob);
-    a.download = `品漢午餐帳本_${stamp}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(a.href);
+    downloadFile(csv, 'text/csv;charset=utf-8;', `品漢午餐帳本_${dateStamp()}.csv`);
+  }
+
+  // ---------- JSON 備份 / 還原 ----------
+  // 匯出「全部員工」的完整資料（不受目前篩選影響），作為備份用
+  function exportJSON() {
+    if (allRecords.length === 0) { alert('目前沒有可匯出的資料'); return; }
+    const payload = {
+      app: 'ph-lunch-ledger',
+      version: 1,
+      exported_at: new Date().toISOString(),
+      count: allRecords.length,
+      records: allRecords.map(r => ({
+        id: r.id,
+        created_at: r.created_at,
+        person_name: nameOf(r),
+        item: r.item ?? '',
+        amount: Number(r.amount)
+      }))
+    };
+    downloadFile(JSON.stringify(payload, null, 2), 'application/json;charset=utf-8;',
+                 `品漢午餐帳本備份_${dateStamp()}.json`);
+  }
+
+  // 用來判斷「是不是同一筆紀錄」的特徵值：姓名 + 金額 + 備註 + 時間
+  function recordSignature(name, amount, item, createdAt) {
+    const t = createdAt ? new Date(createdAt).getTime() : '';
+    return `${name}|${amount}|${item}|${t}`;
+  }
+
+  async function importJSON(e) {
+    const input = e.target;
+    const file = input.files && input.files[0];
+    input.value = ''; // 清空，讓同一個檔案可以再選一次
+    if (!file || isImporting) return;
+
+    // 1. 讀取並解析檔案
+    let parsed;
+    try {
+      parsed = JSON.parse(await file.text());
+    } catch (err) {
+      alert('檔案不是有效的 JSON 格式，請確認選到的是本系統匯出的備份檔。');
+      return;
+    }
+    // 支援 { records: [...] } 或直接是陣列 [...]
+    const list = Array.isArray(parsed) ? parsed : (parsed && parsed.records);
+    if (!Array.isArray(list)) {
+      alert('找不到可匯入的紀錄（檔案中沒有 records 陣列）。');
+      return;
+    }
+
+    // 2. 驗證每筆資料並略過重複
+    const existingSigs = new Set(allRecords.map(r =>
+      recordSignature(nameOf(r), Number(r.amount), String(r.item ?? '').trim(), r.created_at)
+    ));
+
+    const toInsert = [];
+    let dupCount = 0;
+    let invalidCount = 0;
+
+    for (const raw of list) {
+      const name = String(raw?.person_name ?? '').trim().slice(0, 20);
+      const amount = Math.round(Number(raw?.amount));
+      const item = String(raw?.item ?? '').trim().slice(0, 50);
+      const time = raw?.created_at ? new Date(raw.created_at) : null;
+
+      if (!name || !Number.isFinite(amount) || amount === 0 || (time && isNaN(time.getTime()))) {
+        invalidCount++;
+        continue;
+      }
+
+      const sig = recordSignature(name, amount, item, time);
+      if (time && existingSigs.has(sig)) {
+        dupCount++;
+        continue;
+      }
+      if (time) existingSigs.add(sig); // 同一個檔案內重複的也只匯入一次
+
+      const rec = {
+        person_name: name,
+        item: item || (amount > 0 ? '預繳儲值' : '午餐便當'),
+        amount: amount
+      };
+      if (time) rec.created_at = time.toISOString(); // 保留原本的登錄時間
+      toInsert.push(rec);
+    }
+
+    if (toInsert.length === 0) {
+      alert(`沒有需要匯入的新紀錄。\n\n• 重複略過：${dupCount} 筆\n• 格式錯誤略過：${invalidCount} 筆`);
+      return;
+    }
+
+    // 3. 預覽並確認
+    const names = [...new Set(toInsert.map(r => r.person_name))];
+    const total = toInsert.reduce((s, r) => s + r.amount, 0);
+    const msg = `📂 準備從「${file.name}」匯入資料\n\n` +
+                `• 新增紀錄：${toInsert.length} 筆\n` +
+                `• 涉及員工：${names.length} 人（${names.slice(0, 8).join('、')}${names.length > 8 ? '…' : ''}）\n` +
+                `• 金額合計：${money(total)}\n` +
+                `• 已存在而略過：${dupCount} 筆\n` +
+                (invalidCount ? `• 格式錯誤略過：${invalidCount} 筆\n` : '') +
+                `\n匯入後會直接寫入雲端資料庫，確定要繼續嗎？`;
+    if (!confirm(msg)) return;
+
+    // 4. 分批寫入
+    const btn = document.getElementById('importJsonBtn');
+    isImporting = true;
+    btn.disabled = true;
+    const CHUNK = 500;
+    let done = 0;
+    try {
+      for (let i = 0; i < toInsert.length; i += CHUNK) {
+        btn.textContent = `匯入中 ${done}/${toInsert.length}...`;
+        const { error } = await db.from(TABLE_NAME).insert(toInsert.slice(i, i + CHUNK));
+        if (error) {
+          alert(`匯入中途失敗：${error.message}\n\n已成功匯入 ${done} 筆，其餘未寫入。\n（再匯入一次同一個檔案，已寫入的部分會自動略過）`);
+          return;
+        }
+        done += Math.min(CHUNK, toInsert.length - i);
+      }
+      alert(`✅ 匯入完成！共新增 ${done} 筆紀錄。`);
+    } finally {
+      isImporting = false;
+      btn.disabled = false;
+      btn.textContent = '📂 匯入 JSON';
+      await fetchRecords();
+    }
   }
 
   // ---------- 表單小功能 ----------
